@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Project Albert - AI 倉庫模擬</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0f0f13; 
+            color: #d0d0d0;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace; 
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: none;
+            -webkit-tap-highlight-color: transparent; 
+        }
+
+        h1 {
+            margin: 5px 0;
+            font-size: 18px; 
+            color: #00ffcc;
+            text-shadow: 0 0 10px rgba(0, 255, 204, 0.5);
+            text-align: center;
+            pointer-events: none;
+            display: none; 
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        @media (min-height: 600px) {
+            h1 { display: block; }
+        }
+
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.8);
+            border: 2px solid #333;
+            border-radius: 4px;
+            overflow: hidden;
+            width: 100%;       
+            max-width: 900px;
+            aspect-ratio: 900/500;
+            background: #1a1a1e; 
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI 資訊層 */
+        #ui-layer {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            pointer-events: none;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border: 1px solid #444;
+            border-left: 3px solid #00ffcc;
+            font-size: 11px;
+            max-width: 180px;
+            box-shadow: 2px 2px 10px rgba(0,0,0,0.5);
+            z-index: 10;
+        }
+
+        .stat {
+            margin-bottom: 4px;
+            color: #aaa;
+            white-space: nowrap;
+        }
+
+        .stat span {
+            color: #00ffcc;
+            font-weight: bold;
+        }
+        
+        #timer-display {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.8);
+            padding: 5px 15px;
+            border-radius: 4px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #00ffcc;
+            border: 1px solid #333;
+            pointer-events: none;
+            font-family: 'Consolas', monospace;
+            z-index: 10;
+        }
+
+        #graph-container {
+            position: absolute;
+            top: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 120px;
+            height: 40px; 
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid #444;
+            pointer-events: none;
+            display: none; 
+        }
+
+        /* 訓練完成按鈕 */
+        #finish-training-btn {
+            position: absolute;
+            top: 20%; 
+            left: 50%;
+            transform: translateX(-50%);
+            background: #e67e22;
+            border: 2px solid #fff;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 0; 
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 4px 4px 0px rgba(0,0,0,0.5);
+            display: none; 
+            z-index: 200;
+            text-transform: uppercase;
+        }
+        #finish-training-btn:active {
+            transform: translateX(-50%) translateY(4px);
+            box-shadow: none;
+        }
+
+        /* 建造面板 */
+        #build-panel {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid #00aaff;
+            padding: 10px;
+            border-radius: 8px;
+            display: flex;
+            gap: 10px;
+            z-index: 20;
+            pointer-events: auto;
+        }
+        
+        .build-btn {
+            background: #223344;
+            border: 1px solid #446688;
+            color: #fff;
+            padding: 8px 12px;
+            cursor: pointer;
+            font-size: 12px;
+            font-family: monospace;
+            border-radius: 4px;
+        }
+        .build-btn:hover, .build-btn.active { background: #00aaff; color: #000; }
+
+        /* --- 聊天對話框 --- */
+        #chat-toggle-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 40px;
+            height: 40px;
+            background: rgba(0, 20, 40, 0.9);
+            border: 1px solid #00aaff;
+            border-radius: 4px;
+            color: #00aaff;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 110;
+            pointer-events: auto;
+        }
+
+        #chat-panel {
+            position: absolute;
+            top: 60px; 
+            right: 10px;
+            width: 260px;
+            max-width: 80vw; 
+            background: rgba(10, 15, 20, 0.95);
+            border: 1px solid #00aaff;
+            box-shadow: 0 0 20px rgba(0, 170, 255, 0.1);
+            padding: 10px;
+            display: none; 
+            flex-direction: column;
+            gap: 5px;
+            pointer-events: auto; 
+            z-index: 100;
+        }
+        
+        #chat-panel.visible { display: flex; }
+
+        #chat-header {
+            font-size: 12px;
+            color: #00aaff;
+            font-weight: bold;
+            border-bottom: 1px solid #224455;
+            padding-bottom: 5px;
+            margin-bottom: 5px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .api-status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #00ff00; 
+            box-shadow: 0 0 5px #00ff00;
+            display: inline-block;
+            margin-right: 5px;
+        }
+
+        #chat-history {
+            height: 150px; 
+            overflow-y: auto;
+            font-size: 11px;
+            color: #aaa;
+            margin-bottom: 5px;
+            border-bottom: 1px solid #222;
+            padding-bottom: 5px;
+            line-height: 1.4;
+        }
+
+        .plan-container {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            margin-top: 5px;
+            margin-bottom: 10px;
+            background: rgba(0, 50, 80, 0.2);
+            padding: 5px;
+            border-left: 2px solid #00aaff;
+        }
+        .plan-btn {
+            background: #112233;
+            border: 1px solid #224466;
+            color: #00eeff;
+            padding: 8px;
+            cursor: pointer;
+            text-align: left;
+            font-size: 11px;
+            font-family: monospace;
+        }
+        .plan-btn:hover { background: #224466; }
+        .plan-title { font-weight: bold; display: block; margin-bottom: 2px;}
+
+        .chat-input-row { display: flex; gap: 5px; }
+
+        #chat-input {
+            flex-grow: 1;
+            background: #000;
+            border: 1px solid #333;
+            color: #00ffcc;
+            padding: 8px; 
+            font-size: 12px;
+            font-family: monospace;
+        }
+
+        #chat-btn {
+            background: #005588;
+            border: none;
+            color: white;
+            padding: 5px 12px;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .system-msg { color: #00ffff; }
+        .user-msg { color: #888888; text-align: right; }
+
+        /* --- 開始選單 --- */
+        #start-menu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        .menu-box {
+            background: #111;
+            padding: 30px;
+            border: 2px solid #333;
+            box-shadow: 0 0 50px rgba(0, 255, 204, 0.1);
+            text-align: center;
+            width: 100%;
+            max-width: 400px;
+            max-height: 100%;
+            overflow-y: auto;
+        }
+
+        .menu-title {
+            font-size: 24px;
+            color: #00ffcc;
+            margin-bottom: 20px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+        }
+
+        .input-group { margin-bottom: 15px; text-align: left; }
+        .input-group label { display: block; margin-bottom: 5px; color: #888; font-size: 12px; }
+        .input-group input, .input-group select {
+            width: 100%;
+            padding: 10px;
+            background: #000;
+            border: 1px solid #444;
+            color: #00ffcc;
+            font-family: monospace;
+            font-size: 14px;
+        }
+
+        .start-btn {
+            background: #00aa88;
+            border: none;
+            color: #000;
+            padding: 15px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+            width: 100%;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .start-btn:hover { background: #00ffcc; }
+
+        /* --- 控制列 --- */
+        #controls {
+            margin-top: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            background: #111;
+            padding: 10px;
+            border-top: 2px solid #333;
+            width: 100%;
+            z-index: 50;
+        }
+
+        button.control-btn {
+            background: #222;
+            border: 1px solid #444;
+            color: #aaa;
+            padding: 8px 16px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        button.control-btn:hover { border-color: #00ffcc; color: #00ffcc; }
+
+        .camera-controls { display: flex; gap: 5px; }
+        button.camera-btn {
+            background: #222;
+            border: 1px solid #444;
+            color: #fff;
+            padding: 10px 20px;
+            font-size: 18px;
+            font-weight: bold;
+            min-width: 50px;
+        }
+
+        .slider-container { display: flex; align-items: center; gap: 10px; }
+        .slider-label { color:#888; font-size: 12px; }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100px;
+            height: 6px;
+            background: #333;
+            outline: none;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px; height: 16px;
+            background: #00ffcc;
+            border-radius: 0; /* 方塊滑塊 */
+            cursor: pointer;
+        }
+        
+        @media (min-width: 768px) {
+            .info-box { display: block; }
+            #graph-container { display: block; }
+            #chat-panel { display: flex; } 
+            #chat-toggle-btn { display: none; } 
+        }
+
+        @media (max-width: 767px) {
+            #game-container { aspect-ratio: auto; height: 60vh; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Project Albert - 倉庫實驗室</h1>
+
+    <div id="game-container">
+        <canvas id="world" width="900" height="500"></canvas>
+        
+        <div id="timer-display">00:30.0</div>
+
+        <!-- 訓練完成按鈕 -->
+        <button id="finish-training-btn" onclick="finishTraining()">★ 測試通過！開始實戰</button>
+        
+        <!-- 建造面板 -->
+        <div id="build-panel" style="display:none;">
+            <div style="color:#aaa; font-size:10px; margin-bottom:5px;">上帝模式 (點擊畫面放置)</div>
+            <button class="build-btn active" onclick="setBuildType('box')" id="btn-box">📦 木箱</button>
+            <button class="build-btn" onclick="setBuildType('wall')" id="btn-wall">🧱 高牆</button>
+            <button class="build-btn" onclick="setBuildType('ramp')" id="btn-ramp">📐 跳台</button>
+            <button class="build-btn" onclick="clearObstacles()">❌ 清除</button>
+        </div>
+
+        <div id="ui-layer">
+            <div class="stat">實驗對象: <span>阿爾伯特-X</span></div>
+            <div class="stat">世代: <span id="gen-display">1</span></div>
+            <div class="stat">存活: <span id="alive-display">0</span>/<span id="total-display">0</span></div>
+            <div class="stat">最佳紀錄: <span id="best-dist-display">0</span> m</div>
+            <div class="stat">當前距離: <span id="current-best-display">0</span> m</div>
+            <div class="stat">模式: <span id="game-mode-display" style="color: gold;">競速</span></div>
+            <div class="stat">目標: <span id="finish-display" style="color: gold;">2000</span> m</div>
+            <div style="margin-top:8px; color:#666;">系統狀態:</div>
+            <div style="color:#00ffcc; font-size:10px;"><span id="status-text">初始化中...</span></div>
+        </div>
+        
+        <canvas id="graph-container" width="200" height="60"></canvas>
+
+        <div class="info-box">
+            5層深度神經網絡<br>
+            PPO 策略優化<br>
+            物理引擎: Matter.js
+        </div>
+
+        <!-- 聊天按鈕 -->
+        <div id="chat-toggle-btn" onclick="toggleChatPanel()">終端</div>
+
+        <!-- 聊天對話框 -->
+        <div id="chat-panel">
+            <div id="chat-header">
+                <div>
+                    <span id="api-status-indicator" class="api-status-dot"></span>
+                    <span>控制終端</span>
+                </div>
+                <span style="font-size:16px; cursor:pointer; color:#555;" onclick="toggleChatPanel()">_</span>
+            </div>
+            <div id="chat-history">
+                <div class="system-msg">> 系統: 阿爾伯特 OS v5.0 已載入。</div>
+                <div class="system-msg">> 系統: 物理參數已更新：100% 人類屬性。</div>
+                <div class="system-msg">> 教練: 選擇一個訓練協議以開始。</div>
+            </div>
+            <div class="chat-input-row">
+                <input type="text" id="chat-input" placeholder="輸入指令..." onkeydown="if(event.key==='Enter') sendChat()">
+                <button id="chat-btn" onclick="sendChat()">發送</button>
+            </div>
+        </div>
+
+        <!-- 開始介面選單 -->
+        <div id="start-menu">
+            <div class="menu-box">
+                <div class="menu-title">阿爾伯特計畫</div>
+                
+                <div class="input-group">
+                    <label>模擬模式:</label>
+                    <select id="input-game-mode" onchange="toggleTrainingOptions()">
+                        <option value="race">競速比賽</option>
+                        <option value="training">封閉訓練</option>
+                    </select>
+                </div>
+
+                <div class="input-group" id="group-training-type" style="display:none;">
+                    <label>訓練項目:</label>
+                    <select id="input-training-type">
+                        <option value="stand">站立平衡</option>
+                        <option value="jump">垂直跳躍</option>
+                    </select>
+                </div>
+
+                <div class="input-group">
+                    <label>AI 數量 (批次大小):</label>
+                    <input type="number" id="input-pop" value="12" min="1" max="50">
+                </div>
+
+                <div class="input-group">
+                    <label>身體構造:</label>
+                    <select id="input-body-type">
+                        <option value="normal">阿爾伯特 MK-1 (標準)</option>
+                        <option value="one_leg">跳跳虎 (單腿)</option>
+                        <option value="no_arms">半身機甲 (無臂)</option>
+                    </select>
+                </div>
+
+                <div class="checkbox-group">
+                    <label for="input-timer-toggle">啟用時間限制</label>
+                    <input type="checkbox" id="input-timer-toggle" checked onchange="toggleTimerInput()">
+                </div>
+
+                <div class="input-group" id="timer-input-group">
+                    <label>時間限制 (秒):</label>
+                    <input type="number" id="input-time" value="30" min="5" max="300">
+                </div>
+                
+                <div class="checkbox-group" id="group-obstacles">
+                    <label for="input-obstacles">生成障礙物</label>
+                    <input type="checkbox" id="input-obstacles">
+                </div>
+
+                <div class="input-group">
+                    <label>目標距離 (米):</label>
+                    <input type="number" id="input-dist" value="2000" min="500" step="100">
+                </div>
+
+                <button class="start-btn" onclick="startGame()">啟動系統</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 控制列 -->
+    <div id="controls" style="display: none;">
+        <div class="camera-controls">
+            <button class="camera-btn" onmousedown="startMoveCamera(-1)" onmouseup="stopMoveCamera()" onmouseleave="stopMoveCamera()" ontouchstart="startMoveCamera(-1)" ontouchend="stopMoveCamera()">←</button>
+            <button class="camera-btn" onmousedown="startMoveCamera(1)" onmouseup="stopMoveCamera()" onmouseleave="stopMoveCamera()" ontouchstart="startMoveCamera(1)" ontouchend="stopMoveCamera()">→</button>
+        </div>
+
+        <div class="slider-container">
+            <span class="slider-label">模擬速度:</span>
+            <input type="range" id="speedSlider" min="1" max="200" value="1" step="1" oninput="updateSpeedDisplay()">
+            <span id="speedValue" style="color:#00ffcc; font-family:monospace;">1x</span>
+        </div>
+        
+        <button class="control-btn" onclick="openMenu()">選單</button>
+    </div>
+
+    <script>
+        // --- 1. 全局變數定義 (Global Variables) ---
+        let creatures = [];
+        let ground;
+        let obstacles = []; 
+        let trainingWalls = []; 
+        let generation = 1;
+        let bestDistance = 0;
+        let bestHistory = []; 
+        let cameraX = 0;
+        let cameraOffset = 0; 
+        let cameraMoveDir = 0; 
+        let timeScale = 1;
+        let winnerCreature = null; 
+        let isRunning = false; 
+        
+        let populationSize = 12;
+        let maxTime = 30; 
+        let finishLineX = 2000;
+        let timer = maxTime;
+        let useTimer = true;
+        let useObstacles = false; 
+        let currentBodyType = 'normal'; 
+        let currentGameMode = 'race'; 
+        let currentBuildType = 'box';
+
+        let touchStartX = 0;
+        let isTouching = false;
+
+        let trainingParams = {
+            rewardDistance: 10,
+            rewardJump: 50,
+            rewardStability: 0,
+            rewardHeight: 0, 
+            muscleStrength: 1.5,
+            mutationRate: 0.1,
+            gravity: 1.0
+        };
+
+        const OBSTACLE_COLOR = "#e67e22"; 
+        const GROUP_CREATURE = -1; 
+        
+        const PHYSICS_PROPS = {
+            flesh: { density: 0.001, friction: 0.5, frictionAir: 0.01, frictionStatic: 0.5, restitution: 0.05 }, 
+            bone:  { density: 0.002, friction: 0.4, frictionAir: 0.01, restitution: 0.05 }, 
+            shoe:  { density: 0.0012, friction: 1.0, frictionAir: 0.01, frictionStatic: 2.0, restitution: 0 } 
+        };
+
+        // --- 2. 工具函式 (Helper Functions) ---
+        
+        // 安全更新文字
+        function updateUI(id, val) {
+            const el = document.getElementById(id);
+            if (el) el.innerText = val;
+        }
+
+        // 安全更新樣式
+        function updateUIStyle(id, prop, val) {
+            const el = document.getElementById(id);
+            if (el) el.style[prop] = val;
+        }
+
+        function updateSpeedDisplay() {
+            const slider = document.getElementById('speedSlider');
+            if (slider) {
+                timeScale = parseInt(slider.value);
+                updateUI('speedValue', timeScale + 'x');
+            }
+        }
+
+        function toggleTimerInput() {
+            const toggle = document.getElementById('input-timer-toggle');
+            if (toggle) {
+                updateUIStyle('timer-input-group', 'display', toggle.checked ? 'block' : 'none');
+            }
+        }
+
+        function toggleTrainingOptions() {
+            const modeEl = document.getElementById('input-game-mode');
+            if (modeEl) {
+                const mode = modeEl.value;
+                updateUIStyle('group-training-type', 'display', mode==='training'?'block':'none');
+                updateUIStyle('group-obstacles', 'display', mode==='race'?'flex':'none');
+            }
+        }
+
+        function toggleChatPanel() { 
+            const panel = document.getElementById('chat-panel');
+            if (panel) panel.classList.toggle('visible'); 
+        }
+
+        function addChatLog(text, type) {
+            const history = document.getElementById('chat-history');
+            if (!history) return;
+            const div = document.createElement('div');
+            if (text.includes("<button")) div.innerHTML = text; else div.textContent = text;
+            div.className = type === 'user' ? 'user-msg' : (type === 'thinking' ? 'thinking-msg' : 'system-msg');
+            history.appendChild(div);
+            history.scrollTop = history.scrollHeight;
+            return div; 
+        }
+
+        function openMenu() {
+            isRunning = false;
+            updateUIStyle('start-menu', 'display', 'flex');
+            updateUIStyle('controls', 'display', 'none');
+            updateUIStyle('graph-container', 'display', 'none');
+        }
+
+        function startMoveCamera(d) { cameraMoveDir = d; }
+        function stopMoveCamera() { cameraMoveDir = 0; }
+        
+        function setBuildType(type) {
+            currentBuildType = type;
+            document.querySelectorAll('.build-btn').forEach(b => b.classList.remove('active'));
+            const btn = document.getElementById('btn-'+type);
+            if(btn) btn.classList.add('active');
+        }
+
+        function clearObstacles() {
+            for(let obs of obstacles) World.remove(world, obs);
+            obstacles = [];
+            addChatLog("[系統]: 賽道已清空。", "system");
+        }
+
+        // --- 3. 核心類別與邏輯 ---
+
+        const Engine = Matter.Engine,
+              Bodies = Matter.Bodies,
+              Composite = Matter.Composite,
+              Constraint = Matter.Constraint,
+              Body = Matter.Body,
+              World = Matter.World,
+              Vector = Matter.Vector;
+
+        const engine = Engine.create();
+        const world = engine.world;
+        const canvas = document.getElementById('world');
+        const ctx = canvas.getContext('2d');
+        const graphCanvas = document.getElementById('graph-container');
+        const graphCtx = graphCanvas.getContext('2d');
+
+        class NeuralNetwork {
+            constructor(nodes) {
+                this.nodes = nodes;
+                this.layers = nodes.length - 1; 
+                this.weights = [];
+                this.biases = [];
+                for (let i = 0; i < this.layers; i++) {
+                    let inputSize = nodes[i];
+                    let outputSize = nodes[i+1];
+                    let scale = Math.sqrt(2.0 / inputSize);
+                    let w = new Float32Array(inputSize * outputSize).map(() => (Math.random() * 2 - 1) * scale);
+                    let b = new Float32Array(outputSize).map(() => 0); 
+                    this.weights.push(w);
+                    this.biases.push(b);
+                }
+            }
+            predict(inputArray) {
+                let currentInput = new Float32Array(inputArray);
+                for (let i = 0; i < this.layers; i++) {
+                    let inputSize = this.nodes[i];
+                    let outputSize = this.nodes[i+1];
+                    let w = this.weights[i];
+                    let b = this.biases[i];
+                    let outputs = new Float32Array(outputSize);
+                    for (let j = 0; j < outputSize; j++) {
+                        let sum = 0;
+                        for (let k = 0; k < inputSize; k++) sum += currentInput[k] * w[k * outputSize + j];
+                        sum += b[j];
+                        outputs[j] = Math.tanh(sum); 
+                    }
+                    currentInput = outputs;
+                }
+                return currentInput; 
+            }
+            copy() {
+                let newNet = new NeuralNetwork(this.nodes);
+                for (let i = 0; i < this.layers; i++) {
+                    newNet.weights[i] = this.mutate(this.weights[i]);
+                    newNet.biases[i] = this.mutate(this.biases[i]);
+                }
+                return newNet;
+            }
+            mutate(array) {
+                let newArray = new Float32Array(array);
+                for (let i = 0; i < newArray.length; i++) {
+                    if (Math.random() < trainingParams.mutationRate) { 
+                        let u = 0, v = 0;
+                        while(u === 0) u = Math.random(); while(v === 0) v = Math.random();
+                        let num = Math.sqrt( -2.0 * Math.log( u ) ) * Math.cos( 2.0 * Math.PI * v );
+                        let noise = num * 0.15; 
+                        newArray[i] += noise;
+                        if(newArray[i] > 4) newArray[i] = 4;
+                        if(newArray[i] < -4) newArray[i] = -4;
+                    }
+                }
+                return newArray;
+            }
+        }
+
+        class Creature {
+            constructor(bodyType = 'normal', brain = null, isChampion = false) {
+                this.fitness = 0; this.dead = false; this.finished = false; this.bodyType = bodyType;
+                let inputNodes = 12; let outputNodes = 10;
+                if (bodyType === 'one_leg') { inputNodes = 9; outputNodes = 7; } 
+                else if (bodyType === 'no_arms') { inputNodes = 8; outputNodes = 6; }
+
+                let structure = [inputNodes, 40, 32, 24, 16, outputNodes]; 
+                this.brain = brain || new NeuralNetwork(structure); 
+                
+                this.distance = 0; this.standingScore = 0; this.totalScore = 0; this.penaltyScore = 0; 
+                this.crossedObstacles = new Set(); 
+                this.isChampion = isChampion; 
+                this.shirtColor = isChampion ? '#00ffcc' : `hsl(200, ${50 + Math.random()*50}%, ${40 + Math.random()*20}%)`;
+
+                const startX = 150; const startY = 350; const scale = 1.0;
+                let parts = [];
+
+                const torsoW = 24 * scale; const torsoH = 46 * scale;
+                this.torso = Bodies.rectangle(startX, startY, torsoW, torsoH, { collisionFilter: { group: GROUP_CREATURE }, ...PHYSICS_PROPS.flesh, render: { fillStyle: this.shirtColor } });
+                parts.push(this.torso);
+
+                const headSize = 26 * scale;
+                this.head = Bodies.rectangle(startX, startY - torsoH/2 - 16, headSize, headSize, { collisionFilter: { group: GROUP_CREATURE }, ...PHYSICS_PROPS.bone });
+                parts.push(this.head);
+
+                this.neck = Constraint.create({ bodyA: this.torso, bodyB: this.head, pointA: { x: 0, y: -torsoH/2 }, pointB: { x: 0, y: 16 }, stiffness: 0.9, length: 0, damping: 0.1 });
+                parts.push(this.neck);
+
+                const legW = 12 * scale; const thighH = 32 * scale; const calfH = 32 * scale; const footW = 24 * scale; const footH = 8 * scale;  
+                const upperArmW = 10 * scale; const upperArmH = 24 * scale; const foreArmW = 8 * scale; const foreArmH = 24 * scale;
+                const jointOptions = { stiffness: 0.9, length: 0, damping: 0.1 };
+
+                const createLimb = (side, xOffset) => {
+                    let thigh = Bodies.rectangle(startX, startY + 30, legW, thighH, { collisionFilter: { group: GROUP_CREATURE }, ...PHYSICS_PROPS.flesh }); 
+                    let calf = Bodies.rectangle(startX, startY + 60, 10 * scale, calfH, { collisionFilter: { group: GROUP_CREATURE }, ...PHYSICS_PROPS.bone });
+                    let foot = Bodies.rectangle(startX + 5, startY + 90, footW, footH, { collisionFilter: { group: GROUP_CREATURE }, ...PHYSICS_PROPS.shoe, chamfer: { radius: 2 } });
+                    
+                    let hip = Constraint.create({ ...jointOptions, bodyA: this.torso, bodyB: thigh, pointA: { x: xOffset, y: torsoH/2 - 5 }, pointB: { x: 0, y: -thighH/2 } });
+                    let knee = Constraint.create({ ...jointOptions, bodyA: thigh, bodyB: calf, pointA: { x: 0, y: thighH/2 }, pointB: { x: 0, y: -calfH/2 } });
+                    let ankle = Constraint.create({ ...jointOptions, bodyA: calf, bodyB: foot, pointA: { x: 0, y: calfH/2 }, pointB: { x: -5, y: -footH/2 } });
+                    parts.push(thigh, calf, foot, hip, knee, ankle);
+                    return { thigh, calf, foot };
+                };
+
+                const createArm = (side, xOffset) => {
+                    let upper = Bodies.rectangle(startX, startY - 10, upperArmW, upperArmH, { collisionFilter: { group: GROUP_CREATURE }, ...PHYSICS_PROPS.flesh });
+                    let lower = Bodies.rectangle(startX, startY + 5, foreArmW, foreArmH, { collisionFilter: { group: GROUP_CREATURE }, ...PHYSICS_PROPS.flesh });
+                    
+                    let shoulder = Constraint.create({ ...jointOptions, bodyA: this.torso, bodyB: upper, pointA: { x: xOffset, y: -torsoH/2 + 6 }, pointB: { x: 0, y: -upperArmH/2 + 3 } });
+                    let elbow = Constraint.create({ ...jointOptions, bodyA: upper, bodyB: lower, pointA: { x: 0, y: upperArmH/2 }, pointB: { x: 0, y: -foreArmH/2 } });
+                    parts.push(upper, lower, shoulder, elbow);
+                    return { upper, lower };
+                };
+
+                let rLeg = createLimb('right', 8);
+                this.rightThigh = rLeg.thigh; this.rightCalf = rLeg.calf; this.rightFoot = rLeg.foot;
+
+                if (bodyType !== 'one_leg') {
+                    let lLeg = createLimb('left', -8);
+                    this.leftThigh = lLeg.thigh; this.leftCalf = lLeg.calf; this.leftFoot = lLeg.foot;
+                }
+
+                if (bodyType !== 'no_arms') {
+                    let rArm = createArm('right', 14);
+                    this.rightUpperArm = rArm.upper; this.rightForearm = rArm.lower;
+                    let lArm = createArm('left', -14);
+                    this.leftUpperArm = lArm.upper; this.leftForearm = lArm.lower;
+                }
+
+                this.composite = Composite.create();
+                Composite.add(this.composite, parts);
+                World.add(world, this.composite);
+            }
+
+            enforceJointLimits() {
+                const limit = (body, baseBody, min, max) => {
+                    if (!body || !baseBody) return;
+                    let rel = body.angle - baseBody.angle;
+                    while(rel > Math.PI) rel -= 2*Math.PI; while(rel < -Math.PI) rel += 2*Math.PI;
+                    if(rel < min) Body.setAngularVelocity(body, body.angularVelocity + (min-rel)*0.2); 
+                    else if(rel > max) Body.setAngularVelocity(body, body.angularVelocity + (max-rel)*0.2);
+                };
+
+                limit(this.rightCalf, this.rightThigh, 0, 2.5);
+                limit(this.rightFoot, this.rightCalf, -0.6, 0.6);
+                if (this.bodyType !== 'one_leg') {
+                    limit(this.leftCalf, this.leftThigh, 0, 2.5);
+                    limit(this.leftFoot, this.leftCalf, -0.6, 0.6);
+                }
+                if (this.bodyType !== 'no_arms') {
+                    limit(this.rightForearm, this.rightUpperArm, -2.5, 0);
+                    limit(this.leftForearm, this.leftUpperArm, -2.5, 0);
+                }
+                limit(this.head, this.torso, -0.5, 0.5);
+            }
+
+            think() {
+                if (this.dead || this.finished) return; 
+                let inputs = [];
+                
+                inputs.push(this.torso.angle, (500 - this.torso.position.y) / 500);
+                inputs.push(this.rightThigh.angle - this.torso.angle, this.rightCalf.angle - this.rightThigh.angle, this.rightFoot.angle - this.rightCalf.angle);
+                if (this.bodyType !== 'one_leg') inputs.push(this.leftThigh.angle - this.torso.angle, this.leftCalf.angle - this.leftThigh.angle, this.leftFoot.angle - this.leftCalf.angle);
+                if (this.bodyType !== 'no_arms') inputs.push(this.leftUpperArm.angle - this.torso.angle, this.rightUpperArm.angle - this.torso.angle, this.leftForearm.angle - this.leftUpperArm.angle, this.rightForearm.angle - this.rightUpperArm.angle);
+
+                let outputs = this.brain.predict(inputs);
+                let outIdx = 0;
+                const STRENGTH = trainingParams.muscleStrength; 
+
+                const move = (body, val) => Body.setAngularVelocity(body, body.angularVelocity + val * STRENGTH);
+                
+                move(this.rightThigh, outputs[outIdx++]); move(this.rightCalf, outputs[outIdx++]); move(this.rightFoot, outputs[outIdx++]);
+                if (this.bodyType !== 'one_leg') { move(this.leftThigh, outputs[outIdx++]); move(this.leftCalf, outputs[outIdx++]); move(this.leftFoot, outputs[outIdx++]); }
+                if (this.bodyType !== 'no_arms') { move(this.leftUpperArm, outputs[outIdx++]); move(this.rightUpperArm, outputs[outIdx++]); move(this.leftForearm, outputs[outIdx++]); move(this.rightForearm, outputs[outIdx++]); }
+            }
+
+            update() {
+                if (this.dead || this.finished) return; 
+                this.enforceJointLimits();
+                this.distance = this.torso.position.x;
+                if (this.torso.velocity.x < 0.1) this.penaltyScore += 2;
+                if (this.torso.position.y > 800) this.kill();
+            }
+
+            calculateScore() {
+                let baseScore = 0;
+                if (currentGameMode.startsWith('training')) {
+                    if (currentGameMode === 'training_stand') {
+                        let heightScore = (500 - this.head.position.y); 
+                        let stabilityScore = (1.0 - Math.abs(this.torso.angle)) * 100; 
+                        let walkScore = this.distance * 2; 
+                        if (this.head.position.y > 450) this.penaltyScore += 100;
+                        baseScore = heightScore * 0.5 + stabilityScore * trainingParams.rewardStability + walkScore - this.penaltyScore;
+                    } else if (currentGameMode === 'training_jump') {
+                        let obstacleBonus = this.crossedObstacles.size * trainingParams.rewardJump;
+                        let airTimeBonus = (450 - this.torso.position.y) * trainingParams.rewardHeight; 
+                        baseScore = obstacleBonus + airTimeBonus + (this.distance * 2) - this.penaltyScore;
+                    }
+                } else {
+                    let obstacleBonus = this.crossedObstacles.size * trainingParams.rewardJump;
+                    baseScore = (this.distance * trainingParams.rewardDistance) + obstacleBonus - this.penaltyScore;
+                    if (trainingParams.rewardStability > 0) baseScore += (1.0 - Math.abs(this.torso.angle)) * trainingParams.rewardStability;
+                }
+                this.totalScore = Math.max(0, baseScore);
+            }
+
+            finish() { this.finished = true; this.totalScore += 10000; this.fitness = this.totalScore; Composite.allBodies(this.composite).forEach(body => Body.setStatic(body, true)); }
+            kill() { this.dead = true; this.fitness = this.totalScore; }
+            removeFromWorld() { World.remove(world, this.composite); }
+
+            draw(ctx, isLeader) {
+                const drawPart = (body, color, isOutline=false) => {
+                    if(!body) return;
+                    ctx.save(); ctx.translate(body.position.x, body.position.y); ctx.rotate(body.angle);
+                    let w = body.bounds.max.x - body.bounds.min.x; let h = body.bounds.max.y - body.bounds.min.y;
+                    if(body===this.head) {w=26;h=26;} else if(body===this.torso) {w=24;h=46;} 
+                    
+                    if(isOutline) { ctx.strokeStyle = "rgba(0,0,0,0.8)"; ctx.lineWidth=1; ctx.strokeRect(-w/2,-h/2,w,h); }
+                    else { ctx.fillStyle = color; ctx.fillRect(-w/2,-h/2,w,h); }
+
+                    if(body===this.head && !isOutline) {
+                        ctx.fillStyle="#fff"; ctx.fillRect(3,-6,8,8);
+                        ctx.fillStyle="#000"; ctx.fillRect(7,-4,3,3);
+                    }
+                    ctx.restore();
+                };
+                
+                if(this.bodyType!=='one_leg') { drawPart(this.leftThigh,'#222'); drawPart(this.leftCalf,'#222'); drawPart(this.leftFoot,'#000'); }
+                if(this.bodyType!=='no_arms') { drawPart(this.leftUpperArm,this.shirtColor); drawPart(this.leftForearm,'#89a'); }
+                drawPart(this.torso,this.shirtColor); drawPart(this.head,'#89a');
+                if(this.bodyType!=='one_leg') { drawPart(this.leftThigh,null,true); drawPart(this.leftCalf,null,true); }
+                drawPart(this.rightThigh,'#222'); drawPart(this.rightCalf,'#222'); drawPart(this.rightFoot,'#000');
+                if(this.bodyType!=='no_arms') { drawPart(this.rightUpperArm,this.shirtColor); drawPart(this.rightForearm,'#89a'); }
+
+                if (isLeader) {
+                    ctx.save(); ctx.translate(this.head.position.x, this.head.position.y - 45); 
+                    ctx.fillStyle = "#00ffcc"; ctx.font = "12px monospace"; ctx.textAlign = "center";
+                    ctx.fillText(`ALBERT GEN ${generation}`, 0, 0);
+                    ctx.beginPath(); ctx.moveTo(0, 20); ctx.lineTo(-5, 15); ctx.lineTo(5, 15); ctx.fill();
+                    ctx.restore();
+                }
+            }
+        }
+        
+        // --- 4. 遊戲流程控制 ---
+        
+        ground = Bodies.rectangle(450, 490, 90000, 60, { isStatic: true, friction: 1.0, render: { fillStyle: '#333' } });
+        World.add(world, ground);
+
+        // 監聽器
+        const gameContainer = document.getElementById('game-container');
+        const keys = {};
+        window.addEventListener('keydown', (e) => { keys[e.code] = true; });
+        window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+        gameContainer.addEventListener('touchstart', (e) => {
+            if (e.target.tagName !== 'BUTTON' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT' && e.target.id !== 'chat-toggle-btn') {
+                e.preventDefault(); touchStartX = e.touches[0].clientX; isTouching = true;
+            }
+        }, { passive: false });
+        gameContainer.addEventListener('touchmove', (e) => {
+            if (isTouching) { e.preventDefault(); let diff = e.touches[0].clientX - touchStartX; cameraOffset -= diff * 0.5; touchStartX = e.touches[0].clientX; }
+        }, { passive: false });
+        gameContainer.addEventListener('touchend', () => { isTouching = false; });
+        
+        canvas.addEventListener('mousedown', (e) => {
+            if(currentGameMode !== 'race' && currentGameMode !== 'training_jump') return;
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left + cameraX;
+            const y = e.clientY - rect.top;
+            if(y > 450) return; 
+            let obs;
+            if(currentBuildType === 'box') obs = Bodies.rectangle(x, y, 40, 40, { isStatic: false, density: 0.001, friction: 0.5, render: { fillStyle: OBSTACLE_COLOR } });
+            else if(currentBuildType === 'wall') obs = Bodies.rectangle(x, 430, 20, 100, { isStatic: true, render: { fillStyle: '#888' } });
+            else if(currentBuildType === 'ramp') obs = Bodies.trapezoid(x, 460, 60, 40, 0.5, { isStatic: true, render: { fillStyle: '#aa5500' } });
+            if(obs) { obstacles.push(obs); World.add(world, obs); addChatLog(`[建造]: 在 ${Math.floor(x)}m 處放置了 ${currentBuildType}`, "system"); }
+        });
+
+        // 邏輯函式
+        function setupEnvironment() {
+            for(let obs of obstacles) World.remove(world, obs); obstacles = [];
+            for(let wall of trainingWalls) World.remove(world, wall); trainingWalls = [];
+
+            const mode = currentGameMode;
+            if (mode.startsWith('training')) {
+                let leftWall = Bodies.rectangle(-25, 250, 50, 500, { isStatic: true, render: { fillStyle: '#555' } });
+                let rightWall = Bodies.rectangle(625, 250, 50, 500, { isStatic: true, render: { fillStyle: '#555' } });
+                trainingWalls.push(leftWall, rightWall); World.add(world, trainingWalls);
+
+                if (mode === 'training_jump') {
+                    let jumpObs = Bodies.rectangle(300, 460 - 15, 30, 30, { isStatic: true, render: { fillStyle: OBSTACLE_COLOR } });
+                    obstacles.push(jumpObs); World.add(world, jumpObs);
+                }
+                updateUIStyle('finish-training-btn', 'display', 'block');
+                updateUI('finish-display', "∞"); // 訓練模式無終點
+                setTimeout(offerTrainingPlans, 1000);
+            } else {
+                updateUIStyle('finish-training-btn', 'display', 'none');
+                updateUI('finish-display', finishLineX);
+                if(useObstacles) {
+                    for(let x = 500; x < finishLineX; x += Math.random() * 300 + 400) {
+                         let obs = Bodies.rectangle(x, 460 - 12, 30, 25, { isStatic: true, friction: 1.0, render: { fillStyle: OBSTACLE_COLOR } });
+                         obstacles.push(obs); World.add(world, obs);
+                    }
+                }
+            }
+        }
+
+        function finishTraining() {
+             let best = creatures.reduce((p, c) => (p.totalScore > c.totalScore ? p : c));
+             addChatLog("[SYSTEM]: 訓練結束。Albert 已部署到測試場地。", "system");
+             currentGameMode = 'race';
+             const obsCheck = document.getElementById('input-obstacles');
+             if(obsCheck) useObstacles = obsCheck.checked;
+             resetSimWithBrain(bestBrain);
+        }
+        
+        function sendChat() {
+            const input = document.getElementById('chat-input');
+            const text = input.value.trim();
+            if (!text) return;
+            addChatLog("> " + text, 'user');
+            input.value = "";
+            const thinkingDiv = addChatLog("AI 思考中...", 'thinking');
+            setTimeout(() => {
+                thinkingDiv.remove();
+                processBuiltInAI(text);
+            }, 600);
+        }
+
+        function processBuiltInAI(text) {
+            text = text.toLowerCase();
+            let reply = "指令無效。試試: 速度、跳躍、重力。";
+            let numMatch = text.match(/-?\d+(\.\d+)?/);
+            let val = numMatch ? parseFloat(numMatch[0]) : null;
+            let multiplier = 1.0;
+            if (text.includes("一點")) multiplier = 0.5;
+            if (text.includes("很多") || text.includes("超")) multiplier = 2.5;
+
+            const concepts = {
+                speed: {
+                    keywords: ["speed", "fast", "run", "quick", "快", "跑", "速"],
+                    action: () => {
+                        let change = 5 * multiplier;
+                        trainingParams.rewardDistance += change;
+                        return `速度獎勵已調整 (${change > 0 ? '+' : ''}${change})。`;
+                    }
+                },
+                jump_up: {
+                    keywords: ["jump", "high", "height", "跳", "高"],
+                    action: () => {
+                        let change = 20 * multiplier;
+                        trainingParams.rewardJump += change;
+                        return `跳躍獎勵已調整 (${change > 0 ? '+' : ''}${change})。`;
+                    }
+                },
+                strength_up: {
+                    keywords: ["strong", "power", "muscle", "hard", "力", "強", "壯"],
+                    action: () => {
+                        let change = 0.5 * multiplier;
+                        trainingParams.muscleStrength = Math.min(5, Math.max(0.1, trainingParams.muscleStrength + change));
+                        return `肌肉力量設定為 ${trainingParams.muscleStrength.toFixed(1)}倍。`;
+                    }
+                },
+                gravity: {
+                    keywords: ["gravity", "heavy", "light", "重力", "輕"],
+                    action: () => {
+                        if (val !== null) engine.world.gravity.y = val;
+                        else {
+                            if (text.includes("heavy") || text.includes("high") || text.includes("大") || text.includes("重")) {
+                                engine.world.gravity.y = Math.min(3, engine.world.gravity.y + 0.2 * Math.abs(multiplier));
+                            } else {
+                                engine.world.gravity.y = Math.max(0, engine.world.gravity.y - 0.2 * Math.abs(multiplier));
+                            }
+                        }
+                        return `重力設定為 ${engine.world.gravity.y.toFixed(2)}G。`;
+                    }
+                },
+                reset: {
+                    keywords: ["reset", "restart", "new", "重置", "重來"],
+                    action: () => {
+                        resetSim(true);
+                        return `模擬已重置。`;
+                    }
+                },
+                plans: {
+                    keywords: ["plan", "help", "guide", "方案", "計畫", "怎麼練"],
+                    action: () => {
+                        offerTrainingPlans();
+                        return "請選擇協議:";
+                    }
+                }
+            };
+            
+            let bestIntent = null; let maxScore = 0;
+            for (let key in concepts) {
+                let score = 0;
+                concepts[key].keywords.forEach(word => { if (text.includes(word)) score += 1; });
+                if (score > maxScore) { maxScore = score; bestIntent = key; }
+            }
+            if (bestIntent) reply = concepts[bestIntent].action();
+            else if (text.includes("hello") || text.includes("hi") || text.includes("你好")) reply = "阿爾伯特系統上線。等待指令。";
+            
+            addChatLog(reply, 'system');
+        }
+
+        function offerTrainingPlans() {
+            const plans = [
+                { id: "balance", name: "協議: 核心穩定", desc: "專注於平衡與直立姿勢。", params: { rewardStability: 50, rewardDistance: 2, rewardJump: 0, gravity: 0.8, muscleStrength: 0.8 } },
+                { id: "power", name: "協議: 強力爆發", desc: "最大化力量與跳躍高度。", params: { rewardStability: 0, rewardDistance: 10, rewardJump: 80, rewardHeight: 20, muscleStrength: 2.0, gravity: 1.0 } },
+                { id: "moon", name: "協議: 月球漫步", desc: "低重力環境訓練。", params: { rewardStability: 10, rewardDistance: 5, rewardJump: 20, gravity: 0.3, muscleStrength: 0.5 } }
+            ];
+            let html = `<div class="plan-container"><span class="plan-desc">可用訓練協議:</span>`;
+            plans.forEach(plan => {
+                const paramsStr = JSON.stringify(plan.params).replace(/"/g, '&quot;');
+                html += `<button class="plan-btn" onclick="applyPlan('${plan.name}', ${paramsStr})"><span class="plan-title">${plan.name}</span><span class="plan-desc">${plan.desc}</span></button>`;
+            });
+            html += `</div>`;
+            addChatLog(html, 'system');
+        }
+
+        function applyPlan(name, params) {
+            for (const key in params) {
+                if (key === 'gravity') engine.world.gravity.y = params[key];
+                else if (trainingParams.hasOwnProperty(key)) trainingParams[key] = params[key];
+            }
+            resetSim(true);
+            addChatLog(`>> 正在執行 ${name}...`, 'system');
+        }
+
+        function startGame() {
+            populationSize = parseInt(document.getElementById('input-pop').value);
+            useTimer = document.getElementById('input-timer-toggle').checked;
+            currentBodyType = document.getElementById('input-body-type').value;
+            const modeSel = document.getElementById('input-game-mode').value;
+            const trainSel = document.getElementById('input-training-type').value;
+            const obstacleCheck = document.getElementById('input-obstacles');
+
+            if (modeSel === 'training') {
+                currentGameMode = trainSel === 'stand' ? 'training_stand' : 'training_jump';
+                trainingParams.rewardDistance = 2; trainingParams.rewardStability = 50; trainingParams.rewardHeight = 20; trainingParams.rewardJump = 0;
+                if(currentGameMode === 'training_jump') { trainingParams.rewardDistance = 5; trainingParams.rewardStability = 5; trainingParams.rewardHeight = 10; trainingParams.rewardJump = 100; }
+            } else {
+                currentGameMode = 'race';
+                useObstacles = obstacleCheck.checked;
+                trainingParams.rewardDistance = 10; trainingParams.rewardStability = 0; trainingParams.rewardHeight = 0; trainingParams.rewardJump = 50;
+            }
+
+            let modeText = "競速";
+            if(currentGameMode === 'training_stand') modeText = "特訓: 站立";
+            if(currentGameMode === 'training_jump') modeText = "特訓: 跳躍";
+            updateUI('game-mode-display', modeText);
+
+            if (useTimer) maxTime = parseInt(document.getElementById('input-time').value); else maxTime = 0; 
+            
+            finishLineX = parseInt(document.getElementById('input-dist').value);
+            updateUI('finish-display', finishLineX);
+            
+            updateUIStyle('start-menu', 'display', 'none');
+            updateUIStyle('controls', 'display', 'flex');
+            updateUIStyle('graph-container', 'display', 'block');
+            
+            resetSim(true); 
+        }
+
+        function initPopulation(seedBrain = null) {
+            winnerCreature = null;
+            for(let c of creatures) c.removeFromWorld(); creatures = [];
+            if(generation === 1 || seedBrain) setupEnvironment();
+
+            if (seedBrain) {
+                creatures.push(new Creature(currentBodyType, seedBrain.copy(), true)); 
+                for (let i = 1; i < populationSize; i++) creatures.push(new Creature(currentBodyType, seedBrain.copy())); 
+            } else {
+                for (let i = 0; i < populationSize; i++) creatures.push(new Creature(currentBodyType));
+            }
+            updateUI('total-display', populationSize);
+        }
+
+        function drawGraph() {
+            graphCtx.clearRect(0, 0, 200, 60); 
+            graphCtx.fillStyle = "rgba(0,0,0,0.5)"; graphCtx.fillRect(0, 0, 200, 60);
+            if(bestHistory.length < 2) return;
+            let maxVal = Math.max(...bestHistory, 100); 
+            graphCtx.beginPath(); graphCtx.strokeStyle = "#00ffcc"; graphCtx.lineWidth = 2;
+            for(let i=0; i<bestHistory.length; i++) {
+                let x = (i / (bestHistory.length - 1)) * 200; let y = 60 - (bestHistory[i] / maxVal) * 50; 
+                if(i===0) graphCtx.moveTo(x, y); else graphCtx.lineTo(x, y);
+            }
+            graphCtx.stroke();
+            graphCtx.fillStyle = "#fff"; graphCtx.font = "10px monospace";
+            graphCtx.fillText("最佳: " + bestHistory[bestHistory.length-1] + "米", 5, 10);
+        }
+
+        function evolve() {
+            let bestBrain = null; let maxDist = 0;
+            if (winnerCreature) {
+                bestBrain = winnerCreature.brain;
+                updateUI('status-text', "任務成功");
+            } else {
+                let maxScore = -Infinity;
+                creatures.forEach(c => {
+                    if(c.totalScore > maxScore) { maxScore = c.totalScore; bestBrain = c.brain; }
+                    if(c.distance > maxDist) maxDist = c.distance;
+                });
+            }
+            if(winnerCreature && winnerCreature.distance > maxDist) maxDist = winnerCreature.distance;
+            if(maxDist > bestDistance) bestDistance = Math.floor(maxDist);
+            bestHistory.push(Math.floor(maxDist));
+            drawGraph(); 
+            updateUI('best-dist-display', bestDistance);
+
+            for(let c of creatures) c.removeFromWorld(); creatures = [];
+            if (bestBrain) {
+                creatures.push(new Creature(currentBodyType, bestBrain.copy(), true));
+                for (let i = 1; i < populationSize; i++) creatures.push(new Creature(currentBodyType, bestBrain.copy()));
+            } else {
+                for (let i = 0; i < populationSize; i++) creatures.push(new Creature(currentBodyType));
+            }
+            generation++;
+            timer = maxTime; 
+            updateUI('gen-display', generation);
+            updateUI('total-display', populationSize);
+            if(!winnerCreature) updateUI('status-text', `模擬世代 ${generation}...`);
+            winnerCreature = null;
+        }
+
+        function drawBackground() {
+            let gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            gradient.addColorStop(0, "#0a0a0c"); gradient.addColorStop(1, "#1a1a1e");
+            ctx.fillStyle = gradient; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.05)"; ctx.lineWidth = 1;
+            const gridSize = 50; const offsetX = cameraX % gridSize;
+            for(let x = -offsetX; x < canvas.width; x += gridSize) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+            for(let y = 0; y < canvas.height; y += gridSize) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+        }
+
+        function drawGroundAndObstacles() {
+            const blockSize = 40; const startCol = Math.floor(cameraX / blockSize); const endCol = startCol + (canvas.width / blockSize) + 1;
+            for (let i = startCol; i <= endCol; i++) {
+                let x = i * blockSize - cameraX; let y = 460;
+                ctx.fillStyle = "#222"; ctx.fillRect(x, y, blockSize, 40);
+                ctx.strokeStyle = "#444"; ctx.lineWidth = 1; ctx.strokeRect(x, y, blockSize, 40);
+            }
+            ctx.save(); ctx.translate(-cameraX, 0);
+            obstacles.forEach(obs => {
+                ctx.beginPath(); let v = obs.vertices; ctx.moveTo(v[0].x, v[0].y);
+                for (let j=1; j<v.length; j++) ctx.lineTo(v[j].x, v[j].y);
+                ctx.lineTo(v[0].x, v[0].y);
+                ctx.fillStyle = obs.render.fillStyle || OBSTACLE_COLOR; ctx.fill(); ctx.stroke();
+            });
+            trainingWalls.forEach(wall => { ctx.fillStyle = "#444"; ctx.fillRect(wall.position.x - 25, wall.position.y - 250, 50, 500); });
+            ctx.restore();
+        }
+
+        function drawFinishLine() {
+            if (currentGameMode.startsWith('training')) return;
+            let screenX = finishLineX - cameraX;
+            if (screenX > -100 && screenX < canvas.width + 100) {
+                ctx.fillStyle = "rgba(0, 255, 204, 0.2)"; ctx.fillRect(screenX, 0, 5, 500);
+                ctx.save(); ctx.translate(screenX, 250); ctx.rotate(-Math.PI/2);
+                ctx.fillStyle = "#00ffcc"; ctx.font = "bold 20px monospace"; ctx.fillText("終點區", 0, 0); ctx.restore();
+            }
+        }
+
+        function draw() {
+            try {
+                if (isRunning) {
+                    if (cameraMoveDir !== 0) cameraOffset += cameraMoveDir * 10;
+                    for(let t=0; t < timeScale; t++) {
+                        Engine.update(engine, 1000 / 60);
+                        if (useTimer) timer -= 1/60;
+                        let currentMax = 0; let activeCount = 0; 
+                        creatures.forEach(c => {
+                            if (!c.dead && !c.finished) { c.think(); c.update(); c.calculateScore(); activeCount++; }
+                            if(c.distance > currentMax) currentMax = c.distance;
+                            if (c.finished) winnerCreature = c;
+                        });
+                        updateUI('timer-display', useTimer ? Math.max(0, timer).toFixed(1) + "s" : "∞");
+                        updateUI('alive-display', activeCount);
+                        updateUI('current-best-display', Math.floor(currentMax));
+                        if (winnerCreature || (useTimer && timer <= 0) || activeCount === 0) { evolve(); break; }
+                    }
+                }
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                drawBackground();
+                let leadCreature = creatures.length > 0 ? creatures.reduce((p, c) => (p.distance > c.distance) ? p : c) : null;
+                if (leadCreature) {
+                    let targetX = leadCreature.torso.position.x; if (targetX < 200) targetX = 200;
+                    let baseCameraX = cameraX - cameraOffset; baseCameraX += (targetX - baseCameraX - 200) * 0.1; cameraX = baseCameraX + cameraOffset; if(cameraX<0) cameraX=0;
+                }
+                drawGroundAndObstacles(); drawFinishLine(); 
+                ctx.save(); ctx.translate(-cameraX, 0);
+                if (creatures.length > 0) {
+                     creatures.forEach(c => {
+                        if (!c.dead || c === leadCreature) {
+                            ctx.globalAlpha = c === leadCreature ? 1.0 : 0.5; c.draw(ctx, c === leadCreature);
+                        }
+                    });
+                }
+                ctx.globalAlpha = 1.0; ctx.restore();
+            } catch (error) { console.error("Game Loop Error:", error); }
+            requestAnimationFrame(draw);
+        }
+
+        function resetSim(fullReset = false) {
+            isRunning = true; timer = maxTime; cameraOffset = 0; updateSpeedDisplay();
+            if (fullReset) {
+                generation = 1; bestDistance = 0; bestHistory = []; 
+                drawGraph(); 
+                updateUI('best-dist-display', 0);
+                updateUI('gen-display', 1);
+                setupEnvironment();
+            }
+            initPopulation();
+            updateUI('status-text', "運行中...");
+            updateUIStyle('status-text', 'color', '#00ffcc');
+        }
+
+        function resetSimWithBrain(seedBrain) {
+            isRunning = true; timer = maxTime; cameraOffset = 0; updateSpeedDisplay();
+            bestDistance = 0;
+            updateUI('best-dist-display', 0);
+            updateUI('game-mode-display', "競速 (已特訓)");
+            initPopulation(seedBrain);
+            updateUI('status-text', "比賽開始");
+            updateUIStyle('status-text', 'color', '#00ffcc');
+        }
+
+        resetSim(true);
+        draw(); 
+    </script>
+</body>
+</html>
